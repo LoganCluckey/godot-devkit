@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+command_exists() {
+	command -v "$1" >/dev/null 2>&1
+}
+
+if ! command_exists gdscript-formatter; then
+	echo "ERROR: gdscript-formatter is not installed or not available on PATH."
+	echo "Install it first, then try committing again."
+	exit 1
+fi
+
+staged_gd_files="$(
+	git diff --cached --name-only --diff-filter=ACMR |
+		grep -E '\.gd$' || true
+)"
+
+if [ -z "$staged_gd_files" ]; then
+	exit 0
+fi
+
+# Keep gdscript-formatter up to date so checks run against the latest rules.
+scoop_command=""
+if command_exists scoop; then
+	scoop_command="scoop"
+elif command_exists scoop.cmd; then
+	scoop_command="scoop.cmd"
+fi
+
+if [ -n "$scoop_command" ]; then
+	echo "Updating scoop..."
+	"$scoop_command" update || echo "WARNING: 'scoop update' failed, continuing with the installed version."
+
+	echo "Updating gdscript-formatter..."
+	"$scoop_command" update gdscript-formatter || echo "WARNING: 'scoop update gdscript-formatter' failed, continuing with the installed version."
+else
+	echo "WARNING: scoop is not available on PATH, skipping the gdscript-formatter update."
+fi
+
+echo "Checking staged GDScript files..."
+
+format_failed=0
+lint_failed=0
+
+while IFS= read -r file_path; do
+	if [ ! -f "$file_path" ]; then
+		continue
+	fi
+
+	echo "Formatting check: $file_path"
+
+	if ! gdscript-formatter --check --reorder-code --use-spaces "$file_path"; then
+		format_failed=1
+	fi
+
+	echo "Linting: $file_path"
+
+	if ! gdscript-formatter lint --disable unused-argument --pretty "$file_path"; then
+		lint_failed=1
+	fi
+done <<< "$staged_gd_files"
+
+if [ "$format_failed" -ne 0 ]; then
+	echo
+	echo "ERROR: Some staged GDScript files are not formatted."
+	echo "Run:"
+	echo "  gdscript-formatter --reorder-code ."
+	echo
+	echo "Then review and stage the changes:"
+	echo "  git diff"
+	echo "  git add <changed .gd files>"
+fi
+
+if [ "$lint_failed" -ne 0 ]; then
+	echo
+	echo "ERROR: GDScript linting found issues."
+	echo "Fix the warnings/errors above, then stage and commit again."
+fi
+
+if [ "$format_failed" -ne 0 ] || [ "$lint_failed" -ne 0 ]; then
+	exit 1
+fi
+
+echo "GDScript formatting and lint checks passed."
+exit 0
