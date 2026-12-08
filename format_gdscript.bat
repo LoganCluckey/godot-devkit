@@ -17,8 +17,9 @@ REM ============================================================================
 
 setlocal
 
-REM Folder containing the Godot project, relative to this script's location.
-set "PROJECT_DIR=%~dp0dead-end-division"
+REM Folder containing the Godot project. Defaults to the folder this script lives in.
+REM %~dp0 includes a trailing backslash, so "." keeps the quoted path valid.
+set "PROJECT_DIR=%~dp0."
 
 REM --- Make sure Scoop is available ---
 where scoop >nul 2>&1
